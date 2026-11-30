@@ -459,7 +459,7 @@ export function convertCodemetaForDB(
   let licenseId: string | null = null;
   if (obj?.license) {
     const m = String(obj.license).match(/https:\/\/spdx\.org\/licenses\/(.*)/);
-    if (m) licenseId = m[1];
+    if (m) licenseId = m[1] ?? null;
   }
 
   return {

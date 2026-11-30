@@ -273,7 +273,7 @@ export function prioritizeIdentifiers(ids: ArchivalIdentifier[]): {
   };
 
   const sorted = [...ids].sort((a, b) => priority[a.type] - priority[b.type]);
-  return { others: sorted.slice(1), primary: sorted[0] };
+  return { others: sorted.slice(1), primary: sorted[0] ?? null };
 }
 
 /**
