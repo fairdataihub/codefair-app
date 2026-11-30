@@ -608,6 +608,16 @@ export async function createOrUpdateDashboardIssue(
     cwlSummary = await updateCWLDatabase(repositoryId, subjects.cwl);
   }
 
+  // Repositories skipped during a bulk install are saved with an action count above 0,
+  // which keeps them off the owner dashboard until they have results. A full run has
+  // just saved those results, so lift the limit (no write when the count is already 0).
+  if (isFullRun) {
+    await prisma.installation.updateMany({
+      data: { action_count: 0 },
+      where: { id: repositoryId, action_count: { gt: 0 } },
+    });
+  }
+
   // 4. Reconstruct full subjects from DB so skipped checks use their stored values.
   // For full runs, subjects already reflects everything written above so skip the round-trip.
   let renderSubjects = subjects;

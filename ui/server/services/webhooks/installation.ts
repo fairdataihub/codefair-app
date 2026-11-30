@@ -10,7 +10,8 @@ import { logwatch } from "~/server/utils/logwatch";
  * Upserts an Installation + Analytics record for each repository and runs an initial
  * compliance check on the first 10. Repositories beyond the first 10 skip that check
  * and are saved with an action count of 3, to avoid overwhelming the API on large
- * bulk installs.
+ * bulk installs. That count keeps them off the owner dashboard until their first full
+ * compliance run (for example on a push) resets it to 0.
  * @param payload - The raw GitHub webhook payload.
  */
 export async function handleInstallationAdded(payload: any) {
