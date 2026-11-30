@@ -42,6 +42,8 @@ const zenodoOAuthSignIn = ref(false);
 const haveValidZenodoToken = ref(false);
 // Zenodo was down when the token was checked; the saved connection is kept.
 const zenodoUnreachable = ref(false);
+// Reloads the page so the Zenodo connection is checked again.
+const retryZenodoCheck = () => reloadNuxtApp();
 const zenodoTokenType = ref<"oauth" | "personal" | null>(null);
 const zenodoTokenMessage = ref("");
 const zenodoTokenSignIn = ref(true);
@@ -1693,7 +1695,7 @@ onBeforeUnmount(() => {
               is still saved, so please try again in a few minutes.
             </p>
 
-            <n-button type="primary" @click="reloadNuxtApp()">
+            <n-button type="primary" @click="retryZenodoCheck">
               <template #icon>
                 <Icon name="mdi:refresh" size="16" />
               </template>

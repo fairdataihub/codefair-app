@@ -23,8 +23,7 @@ export default defineEventHandler(async (event) => {
   });
 
   return {
-    installationId:
-      installations.length > 0 ? installations[0].installation_id : null,
+    installationId: installations[0]?.installation_id ?? null,
     installations: installations.map((installation) => {
       return {
         action_count: installation.action_count as number,

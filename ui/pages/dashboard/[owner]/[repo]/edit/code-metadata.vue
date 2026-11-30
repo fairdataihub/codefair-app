@@ -281,7 +281,7 @@ const updateActiveSection = () => {
     document.documentElement.scrollHeight - 16;
 
   if (nearBottom) {
-    activeSection.value = sections[sections.length - 1].id as TabId;
+    activeSection.value = sections[sections.length - 1]!.id as TabId;
     return;
   }
 
@@ -913,12 +913,7 @@ const navigateToPR = () => {
                             type="error"
                             size="small"
                             class="p-1"
-                            @click="
-                              formValue.authors[index].roles.splice(
-                                roleIndex,
-                                1,
-                              )
-                            "
+                            @click="author.roles.splice(roleIndex, 1)"
                           >
                             <Icon name="tabler:trash" size="14" />
                           </n-button>
@@ -968,7 +963,7 @@ const navigateToPR = () => {
                       class="w-full py-4"
                       type="tertiary"
                       size="small"
-                      @click="formValue.authors[index].roles.push({ role: '' })"
+                      @click="author.roles.push({ role: '' })"
                     >
                       <template #icon>
                         <Icon name="tabler:plus" size="16" />
@@ -1150,12 +1145,7 @@ const navigateToPR = () => {
                             type="error"
                             size="small"
                             class="p-1"
-                            @click="
-                              formValue.contributors[index].roles.splice(
-                                roleIndex,
-                                1,
-                              )
-                            "
+                            @click="contributor.roles.splice(roleIndex, 1)"
                           >
                             <Icon name="tabler:trash" size="14" />
                           </n-button>
@@ -1205,9 +1195,7 @@ const navigateToPR = () => {
                       class="w-full py-4"
                       type="tertiary"
                       size="small"
-                      @click="
-                        formValue.contributors[index].roles.push({ role: '' })
-                      "
+                      @click="contributor.roles.push({ role: '' })"
                     >
                       <template #icon>
                         <Icon name="tabler:plus" size="16" />
