@@ -12,7 +12,7 @@ const logwatch = useLogwatch();
 const repositoriesManaged = ref<number | null>(null);
 const userInstallations = ref<number | null>(null);
 
-const statsList = ref<StatItem[]>([
+const statsList = ref<[StatItem, StatItem]>([
   {
     id: "repositories-managed",
     endValue: 0,

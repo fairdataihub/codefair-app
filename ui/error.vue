@@ -28,7 +28,7 @@ if (props.error) {
     if (errorCode.startsWith("unauthorized-org-access")) {
       orgNotAuthorizedError.value = true;
 
-      githubOAuthOrgUrl.value = errorCode.split("|")[1];
+      githubOAuthOrgUrl.value = errorCode.split("|")[1] ?? "";
     } else if (errorCode === "unauthorized-account-access") {
       accountNotAuthorizedError.value = true;
     }

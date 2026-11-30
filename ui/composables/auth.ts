@@ -1,7 +1,10 @@
 import type { User } from "lucia";
 
+// The signed-in user as /api/user returns it. The GitHub token stays on the server.
+type SessionUser = Omit<User, "access_token">;
+
 export const useUser = () => {
-  return useState<User | null>("user", () => null);
+  return useState<SessionUser | null>("user", () => null);
 };
 
 type OrgOption = {
