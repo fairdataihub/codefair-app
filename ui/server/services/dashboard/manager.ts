@@ -131,6 +131,20 @@ async function writeContributingToDb(
   }
 }
 
+/**
+ * Lifts the bulk install limit after a full compliance run. Repositories skipped during
+ * a bulk install are saved with an action count above 0, which keeps them off the owner
+ * dashboard. No write when the count is already 0.
+ *
+ * @param repositoryId - Prisma `Installation.id` for the repository.
+ */
+async function liftBulkInstallLimit(repositoryId: number): Promise<void> {
+  await prisma.installation.updateMany({
+    data: { action_count: 0 },
+    where: { id: repositoryId, action_count: { gt: 0 } },
+  });
+}
+
 // ===== Archival identifier extraction ==============================
 
 /**
@@ -567,15 +581,20 @@ export async function createOrUpdateDashboardIssue(
     return;
   }
 
-  // 1. Handle empty repo
+  const isFullRun = opts.fullCodefairRun === true || !opts.checks?.length;
+
+  // 1. Handle empty repo. It has no results to save, so a full run lifts the
+  // bulk install limit here, before the early return.
   if (emptyRepo) {
+    if (isFullRun) {
+      await liftBulkInstallLimit(repositoryId);
+    }
     const body = renderEmptyRepoDashboard();
     await upsertIssue(provider, owner, repo, repositoryId, body, null);
     return;
   }
 
   // 2. Determine which checks actually ran
-  const isFullRun = opts.fullCodefairRun === true || !opts.checks?.length;
   const ranChecks = new Set(opts.checks ?? []);
   const ran = (name: CheckName) => isFullRun || ranChecks.has(name);
 
@@ -608,14 +627,10 @@ export async function createOrUpdateDashboardIssue(
     cwlSummary = await updateCWLDatabase(repositoryId, subjects.cwl);
   }
 
-  // Repositories skipped during a bulk install are saved with an action count above 0,
-  // which keeps them off the owner dashboard until they have results. A full run has
-  // just saved those results, so lift the limit (no write when the count is already 0).
+  // A full run has just saved its results, so the repository can show on the owner
+  // dashboard now.
   if (isFullRun) {
-    await prisma.installation.updateMany({
-      data: { action_count: 0 },
-      where: { id: repositoryId, action_count: { gt: 0 } },
-    });
+    await liftBulkInstallLimit(repositoryId);
   }
 
   // 4. Reconstruct full subjects from DB so skipped checks use their stored values.
