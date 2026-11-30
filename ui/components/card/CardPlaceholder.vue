@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { faker } from "@faker-js/faker";
 
-const nums = useState(useId(), () => [
+const nums = useState<[number, number, number]>(useId(), () => [
   Math.random(),
   Math.random(),
   Math.random(),
