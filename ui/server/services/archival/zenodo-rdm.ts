@@ -82,7 +82,7 @@ export type ZenodoToken = string | (() => Promise<string>);
 
 function recordId(record: RdmRecord): number | undefined {
   const id = Number(record.id);
-  return Number.isFinite(id) ? id : undefined;
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
 export function extractRecordDoi(
@@ -394,6 +394,8 @@ export class ZenodoRdmClient {
     const latest = await this.get(`/records/${selectedId}/versions/latest`);
     if (latest.ok) {
       latestId = recordId((await latest.json()) as RdmRecord) ?? latestId;
+    } else if (latest.status !== 404) {
+      throw await httpError(`resolve latest version of ${selectedId}`, latest);
     }
     return {
       origin: "new_version",

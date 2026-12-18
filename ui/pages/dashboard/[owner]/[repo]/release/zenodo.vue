@@ -237,7 +237,10 @@ if (data.value) {
       ? [
           {
             children: publishedReleases.map((r) => ({
-              disabled: true,
+              disabled:
+                data.value?.zenodoWorkflowStatus !== "zenodo-published" ||
+                r.id !== data.value?.lastSelectedGithubRelease,
+              htmlUrl: r.htmlUrl,
               label: r.name || "Untitled release",
               prerelease: r.prerelease,
               value: r.id.toString(),
@@ -284,7 +287,9 @@ if (data.value) {
       ? [
           {
             children: releasedTags.map((t) => ({
-              disabled: true,
+              disabled:
+                data.value?.zenodoWorkflowStatus !== "zenodo-published" ||
+                t.name !== data.value?.lastSelectedGithubTag,
               label: t.name || "Untitled tag",
               value: t.name,
             })),
@@ -581,6 +586,21 @@ const zenodoPublishDOI = ref<string>("");
 // Captured at publish time because resetForm() clears the form on success
 const zenodoPublishTag = ref<string>("");
 const zenodoPublishErrorMessage = ref<string>("");
+const publishedZenodoRecordUrl = ref<string>("");
+const hasPendingGitHubRelease = computed(
+  () =>
+    data.value?.zenodoWorkflowStatus === "zenodo-published" &&
+    !!data.value.lastSelectedGithubRelease &&
+    !!data.value.lastSelectedGithubTag &&
+    !!data.value.lastPublishedZenodoDoi,
+);
+const canReconcilePublishedRelease = computed(
+  () =>
+    data.value?.zenodoWorkflowStatus === "zenodo-published" &&
+    githubFormValue.value.release ===
+      data.value.lastSelectedGithubRelease?.toString() &&
+    githubFormValue.value.tag === data.value.lastSelectedGithubTag,
+);
 const zenodoBadgeShield = ref<string>("");
 const zenodoPreflightError = ref<string | null>(null);
 const showZenodoBadgeModal = ref(false);
@@ -630,6 +650,12 @@ const publishSteps = ref<PublishStep[]>([
     message: "",
     status: "pending",
   },
+  {
+    key: "publish_github",
+    label: "Publish GitHub release",
+    message: "",
+    status: "pending",
+  },
 ]);
 
 const resetPublishSteps = () => {
@@ -639,6 +665,7 @@ const resetPublishSteps = () => {
     step.upload = undefined;
   }
   zenodoPublishErrorMessage.value = "";
+  publishedZenodoRecordUrl.value = "";
 };
 
 // Flags the file that was in flight when its step failed.
@@ -680,6 +707,9 @@ const handleSSEEvent = (event: {
   step: string;
   upload?: ZenodoUploadUpdate;
 }) => {
+  if (event.step === "publish" && event.status === "completed") {
+    publishedZenodoRecordUrl.value = event.data?.htmlUrl ?? "";
+  }
   if (event.step === "complete") {
     zenodoPublishStatus.value = "published";
     if (event.data?.doi) {
@@ -791,6 +821,8 @@ const startZenodoPublishProcess = async (shouldPublish: boolean = false) => {
           "The selected GitHub release could not be found. Please refresh the page and try again.",
         "publish-in-progress":
           "A Zenodo publication is already running for this repository. Please wait for it to finish, then refresh the page.",
+        "published-release-tag-mismatch":
+          "The GitHub release tag changed after Zenodo was published. Restore the original tag on GitHub before retrying this release.",
         "tag-already-released": `A published release already exists for tag "${effectiveTag}". Please choose a different tag or delete the existing release first.`,
         "zenodo-unreachable":
           "Zenodo could not be reached. Your Zenodo connection is still saved, so please try again in a few minutes.",
@@ -884,6 +916,21 @@ const startZenodoPublishProcess = async (shouldPublish: boolean = false) => {
     zenodoDraftSpinner.value = false;
     fetchZenodoBadge();
   }
+};
+
+const finishSavedGitHubRelease = () => {
+  if (!hasPendingGitHubRelease.value || !data.value) return;
+  githubFormValue.value.release =
+    data.value.lastSelectedGithubRelease!.toString();
+  githubFormValue.value.tag = data.value.lastSelectedGithubTag;
+  const metadata = data.value.zenodoMetadata as Partial<ZenodoMetadata>;
+  zenodoFormValue.value = {
+    accessRight: metadata.accessRight ?? "open",
+    version: metadata.version ?? "",
+  };
+  // The published checkpoint supplies the record; no Zenodo selection is needed.
+  selectedExistingDeposition.value = "new";
+  return startZenodoPublishProcess(true);
 };
 
 const requestZenodoBadge = () => {
@@ -1283,6 +1330,45 @@ onBeforeUnmount(() => {
       </n-alert>
     </n-flex>
 
+    <CardDashboard
+      v-if="hasPendingGitHubRelease"
+      data-testid="github-release-recovery"
+      title="Finish GitHub release"
+      class="mt-6"
+    >
+      <template #content>
+        <n-flex vertical>
+          <p>
+            Zenodo has already published tag
+            <code>{{ data?.lastSelectedGithubTag }}</code
+            >. You can finish the GitHub release without reconnecting to Zenodo.
+          </p>
+
+          <NuxtLink
+            :to="zenodoDoiUrl(data!.lastPublishedZenodoDoi!)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-blue-600 underline dark:text-blue-400"
+          >
+            View published Zenodo record
+          </NuxtLink>
+
+          <n-alert v-if="zenodoPreflightError" type="error">
+            {{ zenodoPreflightError }}
+          </n-alert>
+
+          <n-button
+            data-testid="finish-github-release"
+            type="primary"
+            :loading="zenodoPublishSpinner"
+            @click="finishSavedGitHubRelease"
+          >
+            Finish GitHub release
+          </n-button>
+        </n-flex>
+      </template>
+    </CardDashboard>
+
     <h2 class="py-6">Required metadata files</h2>
 
     <n-flex vertical class="mb-4">
@@ -1581,7 +1667,11 @@ onBeforeUnmount(() => {
                     can come back to this page.
                   </n-alert>
 
-                  <n-alert type="warning" class="w-full">
+                  <n-alert
+                    v-if="!canReconcilePublishedRelease"
+                    type="warning"
+                    class="w-full"
+                  >
                     Do not publish your Github release yet. We will handle this
                     step for you.
                   </n-alert>
@@ -1589,13 +1679,19 @@ onBeforeUnmount(() => {
                   <n-button
                     v-if="!zenodoDraftIsReadyForRelease"
                     type="primary"
-                    :disabled="!githubReleaseIsDraft"
+                    :disabled="
+                      !githubReleaseIsDraft && !canReconcilePublishedRelease
+                    "
                     @click="zenodoDraftIsReadyForRelease = true"
                   >
                     <template #icon>
                       <Icon name="basil:play-solid" size="16" />
                     </template>
-                    My draft is ready for release
+                    {{
+                      canReconcilePublishedRelease
+                        ? "Finish this release in Codefair"
+                        : "My draft is ready for release"
+                    }}
                   </n-button>
                 </div>
 
@@ -1636,7 +1732,12 @@ onBeforeUnmount(() => {
       </div>
     </n-flex>
 
-    <div v-if="githubReleaseIsDraft && zenodoDraftIsReadyForRelease">
+    <div
+      v-if="
+        (githubReleaseIsDraft || canReconcilePublishedRelease) &&
+        zenodoDraftIsReadyForRelease
+      "
+    >
       <n-divider />
 
       <h2 class="pb-6">Zenodo deposition</h2>
@@ -2055,7 +2156,7 @@ onBeforeUnmount(() => {
 
           <div
             v-if="
-              githubReleaseIsDraft &&
+              (githubReleaseIsDraft || canReconcilePublishedRelease) &&
               zenodoDraftIsReadyForRelease &&
               zenodoFormIsValid
             "
@@ -2288,7 +2389,9 @@ onBeforeUnmount(() => {
               zenodoPublishStatus === "inProgress"
                 ? "Zenodo publish in progress"
                 : zenodoPublishStatus === "error"
-                  ? "Zenodo publish error"
+                  ? publishedZenodoRecordUrl
+                    ? "GitHub release needs attention"
+                    : "Zenodo publish error"
                   : zenodoPublishStatus === "published"
                     ? "Zenodo publish success"
                     : "Loading..."
@@ -2363,7 +2466,27 @@ onBeforeUnmount(() => {
         vertical
         class="space-y-3"
       >
-        <p class="text-gray-700 dark:text-gray-300">
+        <p
+          v-if="publishedZenodoRecordUrl"
+          class="text-gray-700 dark:text-gray-300"
+        >
+          Your Zenodo record is published. Codefair could not finish the GitHub
+          release. Retry with the same release and tag to finish without
+          creating another Zenodo record. You can also publish the draft on
+          GitHub, then retry in Codefair to update its status.
+        </p>
+
+        <NuxtLink
+          v-if="publishedZenodoRecordUrl"
+          :to="publishedZenodoRecordUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-blue-600 underline dark:text-blue-400"
+        >
+          View published Zenodo record
+        </NuxtLink>
+
+        <p v-else class="text-gray-700 dark:text-gray-300">
           There was an error publishing this repository to Zenodo. Please try
           again later or contact the Codefair team for assistance.
         </p>
@@ -2549,6 +2672,17 @@ onBeforeUnmount(() => {
         </n-flex>
 
         <n-flex v-else-if="zenodoPublishStatus === 'error'" justify="center">
+          <n-button
+            v-if="publishedZenodoRecordUrl"
+            type="primary"
+            size="small"
+            :disabled="zenodoPaused && !publishedZenodoRecordUrl"
+            :loading="zenodoPublishSpinner"
+            @click="startZenodoPublishProcess(true)"
+          >
+            Retry GitHub release
+          </n-button>
+
           <n-button type="success" size="small" @click="navigateToDashboard">
             Return to Dashboard
           </n-button>
