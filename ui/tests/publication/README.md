@@ -48,18 +48,29 @@ conditions before it seeds files. Keep the repository for inspecting a failure.
 The test seeds citation metadata, generates a 256 KiB binary asset, runs the real
 publication workflow, injects one GitHub 403 after real Zenodo publication, then
 retries and verifies that it kept the DOI and did not create another record.
-It downloads the archived files and compares SHA-256 hashes. The result artifact
+It downloads the archived files and compares SHA-256 hashes. It then publishes
+version 2.0.0 through the existing-record path, checks for a distinct version DOI
+and the same concept DOI, and verifies that version 1.0.0's metadata and bytes
+remain unchanged. Repeating the completed second request must create no further
+version. A successful run publishes **two GitHub test releases and two Zenodo
+sandbox versions in one record family**.
+
+The result artifact
 in `ui/test-results/publication-sandbox.json` contains identifiers and checksums,
 not credentials. No production Zenodo endpoint is accepted. Downloads may follow
 GitHub's official CDN and Zenodo's sandbox CERN download redirects; authorization
-is removed across origins.
+is removed across origins. Upload hashes are computed inline with the outgoing
+stream so verification follows network backpressure.
 
 The sandbox run uses the supplied GitHub credential for both metadata commits
 and publication. The separate live App/OAuth matrix established the credential
 switch behavior; this runner does not provision an App or test organization SSO.
 OAuth refresh and revocation are simulated in the credential-free regression
 suite. The live test does not automatically revoke tokens or refresh a shared
-Zenodo connection.
+Zenodo connection. Its small fixture does not establish large-file throughput,
+high file-count limits, deployed proxy behavior, real database/process recovery
+or organization-specific authorization. Those require separate fixture profiles
+and staging checks.
 
 For GitHub Actions, create a `publication-sandbox` environment with secrets
 `CODEFAIR_TEST_GITHUB_TOKEN`, `CODEFAIR_TEST_SANDBOX_ZENODO_TOKEN` and variable

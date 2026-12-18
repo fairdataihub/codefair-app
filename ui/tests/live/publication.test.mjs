@@ -4,6 +4,10 @@ import { afterAll, expect, jest, test } from "@jest/globals";
 import { Octokit } from "octokit";
 import { GitHubRepositoryProvider } from "../../server/services/providers/github.ts";
 import {
+  extractConceptDoi,
+  extractRecordDoi,
+} from "../../server/services/archival/zenodo-rdm.ts";
+import {
   assertLiveDestination,
   liveConfig,
 } from "../publication/live-config.mjs";
@@ -71,19 +75,26 @@ async function guardedFetch(input, init = {}) {
     url.pathname.endsWith("/content") &&
     init.body?.tee
   ) {
-    const [outgoing, verify] = init.body.tee();
-    init = { ...init, body: outgoing };
-    const hash = (async () => {
-      const digest = createHash("sha256");
-      const reader = verify.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        digest.update(value);
-      }
-      return digest.digest("hex");
-    })();
-    uploads.set(decodeURIComponent(url.pathname.split("/").at(-2)), hash);
+    const digest = createHash("sha256");
+    const transfer = { bytes: 0, hash: null };
+    uploads.set(decodeURIComponent(url.pathname.split("/").at(-2)), transfer);
+    // Hash in the outgoing stream so verification follows network backpressure.
+    // A second tee reader can consume ahead and buffer the complete upload.
+    init = {
+      ...init,
+      body: init.body.pipeThrough(
+        new TransformStream({
+          transform(chunk, controller) {
+            digest.update(chunk);
+            transfer.bytes += chunk.byteLength;
+            controller.enqueue(chunk);
+          },
+          flush() {
+            transfer.hash = digest.digest("hex");
+          },
+        }),
+      ),
+    };
   }
   let current = raw;
   let headers = new Headers(init.headers);
@@ -118,12 +129,77 @@ const provider = new GitHubRepositoryProvider(octokit);
 const [owner, repo] = config.repository.split("/");
 const fixture = await import("../publication/service-harness.mjs");
 
+async function publishedRecord(id) {
+  const response = await guardedFetch(
+    `https://sandbox.zenodo.org/api/records/${id}`,
+    {
+      headers: {
+        Accept: "application/vnd.inveniordm.v1+json",
+        Authorization: `Bearer ${config.zenodoToken}`,
+      },
+    },
+  );
+  expect(response.ok).toBe(true);
+  return response.json();
+}
+
+function recordSnapshot(record) {
+  const files = Array.isArray(record.files)
+    ? record.files
+    : Object.values(record.files?.entries ?? {});
+  return {
+    doi: extractRecordDoi(record),
+    conceptDoi: extractConceptDoi(record),
+    metadata: record.metadata,
+    files: files
+      .map(({ key, checksum, size }) => ({ key, checksum, size }))
+      .sort((a, b) => a.key.localeCompare(b.key)),
+  };
+}
+
+async function verifyFiles(id, expected, assetName, bytes) {
+  const checksums = {};
+  expect(expected.size).toBe(2);
+  for (const [key, transfer] of expected) {
+    expect(typeof transfer.hash).toBe("string");
+    const response = await guardedFetch(
+      `https://sandbox.zenodo.org/api/records/${id}/files/${encodeURIComponent(key)}/content`,
+      { headers: { Authorization: `Bearer ${config.zenodoToken}` } },
+    );
+    expect(response.ok).toBe(true);
+    const downloaded = Buffer.from(await response.arrayBuffer());
+    expect(downloaded.length).toBe(transfer.bytes);
+    const actual = createHash("sha256").update(downloaded).digest("hex");
+    expect(actual).toBe(transfer.hash);
+    checksums[key] = actual;
+  }
+  expect(checksums[assetName]).toBe(
+    createHash("sha256").update(bytes).digest("hex"),
+  );
+  return checksums;
+}
+
+async function attachFixtureAsset(release, name, bytes) {
+  const assetUrl = release.upload_url.replace(/\{.*$/, "");
+  const uploaded = await guardedFetch(
+    `${assetUrl}?name=${encodeURIComponent(name)}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.githubToken}`,
+        "Content-Type": "application/octet-stream",
+        "Content-Length": String(bytes.length),
+      },
+      body: bytes,
+    },
+  );
+  expect(uploaded.status).toBe(201);
+}
+
 afterAll(async () => {
   // Result artifacts contain identifiers, checksums and operation counts only.
-  summary.uploadChecksums = Object.fromEntries(
-    await Promise.all(
-      [...uploads].map(async ([key, hash]) => [key, await hash]),
-    ),
+  summary.latestUploadChecksums = Object.fromEntries(
+    [...uploads].map(([key, transfer]) => [key, transfer.hash]),
   );
   const directory = new URL("../../test-results/", import.meta.url);
   await mkdir(directory, { recursive: true });
@@ -134,7 +210,7 @@ afterAll(async () => {
   jest.restoreAllMocks();
 });
 
-test("real sandbox files publish once, survive a GitHub rejection and reconcile with the same DOI", async () => {
+test("sandbox publication recovers once, then creates a distinct version without changing the first", async () => {
   jest.spyOn(globalThis, "fetch");
   fixture.reset();
   globalThis.fetch.mockImplementation(guardedFetch);
@@ -200,20 +276,7 @@ test("real sandbox files publish once, survive a GitHub rejection and reconcile 
   const bytes = Buffer.from(
     Array.from({ length: 256 * 1024 }, (_, i) => i % 251),
   );
-  const assetUrl = release.upload_url.replace(/\{.*$/, "");
-  const uploaded = await guardedFetch(
-    `${assetUrl}?name=generated-binary-fixture.bin`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.githubToken}`,
-        "Content-Type": "application/octet-stream",
-        "Content-Length": String(bytes.length),
-      },
-      body: bytes,
-    },
-  );
-  expect(uploaded.status).toBe(201);
+  await attachFixtureAsset(release, "generated-binary-fixture.bin", bytes);
   const opts = {
     ...fixture.options,
     owner,
@@ -249,27 +312,96 @@ test("real sandbox files publish once, survive a GitHub rejection and reconcile 
     (r) => r.method === "POST" && r.path === "/api/records",
   ).length;
   expect(summary.recordCreations).toBe(1);
-  const auth = {
-    Authorization: `Bearer ${config.zenodoToken}`,
-    "User-Agent": "Codefair (+https://codefair.io)",
-  };
-  const checksums = {};
-  for (const [key, expectedHash] of uploads) {
-    const response = await guardedFetch(
-      `https://sandbox.zenodo.org/api/records/${id}/files/${encodeURIComponent(key)}/content`,
-      { headers: auth },
-    );
-    expect(response.ok).toBe(true);
-    const actual = createHash("sha256")
-      .update(Buffer.from(await response.arrayBuffer()))
-      .digest("hex");
-    expect(actual).toBe(await expectedHash);
-    checksums[key] = actual;
-  }
-  expect(checksums["generated-binary-fixture.bin"]).toBe(
-    createHash("sha256").update(bytes).digest("hex"),
+  const originalUploads = new Map(uploads);
+  summary.checksums = await verifyFiles(
+    id,
+    originalUploads,
+    "generated-binary-fixture.bin",
+    bytes,
   );
-  expect(Object.keys(checksums)).toHaveLength(2);
-  summary.checksums = checksums;
+  const original = recordSnapshot(await publishedRecord(id));
+  expect(original.doi).toBe(doi);
+  expect(original.conceptDoi).toBeTruthy();
+  expect(original.metadata.version).toBe("1.0.0");
+  summary.conceptDoi = original.conceptDoi;
+
+  const nextTag = `${tag}-v2`;
+  const { data: nextRelease } = await octokit.request(
+    "POST /repos/{owner}/{repo}/releases",
+    {
+      owner,
+      repo,
+      name: nextTag,
+      tag_name: nextTag,
+      target_commitish: metadata.default_branch,
+      draft: true,
+      body: "Disposable Codefair existing-record version test.",
+    },
+  );
+  summary.nextVersion = { githubReleaseId: nextRelease.id, tag: nextTag };
+  const nextBytes = Buffer.from(
+    Array.from({ length: 256 * 1024 }, (_, i) => (i + 17) % 239),
+  );
+  await attachFixtureAsset(
+    nextRelease,
+    "generated-version-fixture.bin",
+    nextBytes,
+  );
+  const nextOptions = {
+    ...opts,
+    mode: "existing",
+    depositionId: id,
+    metadata: { accessRight: "open", version: "2.0.0" },
+    release: String(nextRelease.id),
+    tag: nextTag,
+  };
+  await fixture.service.saveZenodoReleaseSelection({
+    ...nextOptions,
+    useExistingDeposition: true,
+  });
+  uploads.clear();
+  const nextResult = await fixture.service.beginZenodoPublication(nextOptions);
+  summary.nextVersion.success = nextResult.success;
+  summary.nextVersion.error = redact(nextResult.error);
+  expect({
+    success: nextResult.success,
+    error: redact(nextResult.error),
+  }).toMatchObject({ success: true });
+  const nextId = fixture.world.row.zenodo_id;
+  summary.nextVersion.zenodoRecordId = nextId;
+  summary.nextVersion.doi = nextResult.data.doi;
+  expect(nextId).not.toBe(id);
+  expect(nextResult.data.doi).not.toBe(doi);
+  const nextRecord = recordSnapshot(await publishedRecord(nextId));
+  expect(nextRecord.conceptDoi).toBe(original.conceptDoi);
+  expect(nextRecord.metadata.version).toBe("2.0.0");
+  summary.nextVersion.checksums = await verifyFiles(
+    nextId,
+    uploads,
+    "generated-version-fixture.bin",
+    nextBytes,
+  );
+  expect(recordSnapshot(await publishedRecord(id))).toEqual(original);
+  expect(
+    await verifyFiles(
+      id,
+      originalUploads,
+      "generated-binary-fixture.bin",
+      bytes,
+    ),
+  ).toEqual(summary.checksums);
+  expect(
+    (await fixture.service.beginZenodoPublication(nextOptions)).success,
+  ).toBe(true);
+  summary.recordCreations = requests.filter(
+    (r) => r.method === "POST" && r.path === "/api/records",
+  ).length;
+  summary.versionCreations = requests.filter(
+    (r) =>
+      r.method === "POST" && /^\/api\/records\/\d+\/versions$/.test(r.path),
+  ).length;
+  expect(summary.recordCreations).toBe(1);
+  expect(summary.versionCreations).toBe(1);
+  summary.originalVersionUnchanged = true;
   summary.completedAt = new Date().toISOString();
 });
