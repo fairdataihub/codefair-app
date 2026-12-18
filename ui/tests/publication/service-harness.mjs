@@ -208,7 +208,10 @@ export async function route(input, init = {}) {
         if (world.loseGitHubResponse)
           throw new TypeError("fetch failed after GitHub published");
       }
-      return json({ draft: !world.ghPublished });
+      return json({
+        draft: !world.ghPublished,
+        tag_name: world.ghTag ?? "v1.0.0",
+      });
     }
     if (path === "/repos/fixture-owner/fixture-repository")
       return json({ default_branch: "main" });

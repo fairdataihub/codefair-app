@@ -171,6 +171,34 @@ describe("publication request boundaries", () => {
     expect(releaseLock).toHaveBeenCalledTimes(1);
   });
 
+  test.each(["zenodo-published", "published"])(
+    "a matching %s checkpoint finishes without Zenodo access during maintenance",
+    async (status) => {
+      checkpoint.status = status;
+      validate.mockResolvedValue({ valid: false, reason: "unreachable" });
+      maintenance.mockRejectedValue(new Error("Zenodo is paused"));
+      globalThis.fetch.mockResolvedValue(
+        json({ draft: false, tag_name: "v1.0.0" }),
+      );
+      await handler(event);
+      expect(maintenance).not.toHaveBeenCalled();
+      expect(validate).not.toHaveBeenCalled();
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(frames.join("")).toContain('"step":"complete"');
+      expect(releaseLock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test("maintenance still blocks a fresh Zenodo publication", async () => {
+    maintenance.mockRejectedValue(
+      Object.assign(new Error("Zenodo is paused"), { statusCode: 503 }),
+    );
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 503 });
+    expect(validate).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   test("a different release cannot borrow a partial-publication checkpoint", async () => {
     checkpoint.status = "zenodo-published";
     body.release = "43";
@@ -234,6 +262,7 @@ describe("publication request boundaries", () => {
   });
 
   test("browser disconnects do not interrupt remote publication or leak a lock", async () => {
+    let completedAfterDisconnect = false;
     begin.mockImplementationOnce(async (_options, onProgress) => {
       event.node.res.emit("close");
       await onProgress({
@@ -241,9 +270,13 @@ describe("publication request boundaries", () => {
         status: "completed",
         message: "Published",
       });
+      await Promise.resolve();
+      completedAfterDisconnect = true;
       return { success: true };
     });
     await handler(event);
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(completedAfterDisconnect).toBe(true);
     expect(frames).toHaveLength(0);
     expect(releaseLock).toHaveBeenCalledTimes(1);
   });

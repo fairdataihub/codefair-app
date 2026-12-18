@@ -93,9 +93,34 @@ describe("complete publication and recovery", () => {
     publishedCheckpoint();
     world.ghPublished = true;
     expect((await run()).success).toBe(true);
+    expect(count("GET", "/releases/42")).toBe(1);
     expect(world.requests.filter((r) => r.method !== "GET")).toHaveLength(0);
     expect(world.row.status).toBe("published");
   });
+
+  test("a partial checkpoint still publishes GitHub when its release remains a draft", async () => {
+    publishedCheckpoint();
+    expect((await run()).success).toBe(true);
+    expect(count("GET", "/releases/42")).toBe(1);
+    expect(count("PATCH", "/releases/42")).toBe(1);
+    expect(world.ghPublished).toBe(true);
+    expect(world.row.status).toBe("published");
+  });
+
+  test.each([true, false])(
+    "a changed GitHub tag cannot finish the saved checkpoint (published=%s)",
+    async (published) => {
+      publishedCheckpoint();
+      world.ghPublished = published;
+      world.ghTag = "v2.0.0";
+      const result = await run();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("tag");
+      expect(count("GET", "/releases/42")).toBe(1);
+      expect(count("PATCH", "/releases/42")).toBe(0);
+      expect(world.row.status).toBe("zenodo-published");
+    },
+  );
 
   test("finishes an already-published Zenodo record without a Zenodo connection", async () => {
     publishedCheckpoint();

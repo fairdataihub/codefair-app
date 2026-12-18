@@ -926,6 +926,7 @@ async function publishGitHubRelease(
   owner: string,
   repo: string,
   releaseId: string,
+  expectedTag: string,
   userToken: string,
 ): Promise<void> {
   const headers = {
@@ -973,6 +974,12 @@ async function publishGitHubRelease(
     throw await githubError("Failed to check GitHub release", releaseRes);
   }
   const currentRelease = await releaseRes.json();
+  if (currentRelease.tag_name !== expectedTag) {
+    throw new HttpError(
+      "GitHub release tag changed after Zenodo publication. Restore the original tag before retrying.",
+      409,
+    );
+  }
   if (currentRelease.draft === false) return;
 
   // Fetch the repo's default branch so we can pass it as target_commitish.
@@ -1275,7 +1282,7 @@ export async function beginZenodoPublication(
       step: "publish_github",
     });
     try {
-      await publishGitHubRelease(owner, repo, release, userAccessToken);
+      await publishGitHubRelease(owner, repo, release, tag, userAccessToken);
       await prisma.zenodoDeposition.update({
         data: { status: "published" },
         where: { repository_id: repositoryId },

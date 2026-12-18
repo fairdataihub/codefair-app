@@ -71,10 +71,6 @@ export default defineEventHandler(async (event) => {
     zenodoDepositionId,
   } = parsed.data;
 
-  // Zenodo off (both sign-in switches paused) blocks publishing, even for users
-  // who are already connected. Saving the release settings stays available.
-  if (publish) await assertZenodoNotOff();
-
   // When the caller wants to link an existing deposition, the ID must be a
   // valid positive integer (empty string or "new" would produce NaN downstream)
   if (useExistingDeposition) {
@@ -121,9 +117,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const isPublicationReconciliation =
-    existingDep?.status === "zenodo-published" &&
+    (existingDep?.status === "zenodo-published" ||
+      existingDep?.status === "published") &&
     existingDep.github_release_id === (parseInt(release) || null) &&
     existingDep.github_tag_name === tag;
+
+  // Zenodo maintenance pauses new archival work. GitHub-only recovery and
+  // recognition of a completed checkpoint require no Zenodo requests.
+  if (publish && !isPublicationReconciliation) await assertZenodoNotOff();
 
   // Finishing GitHub for an already-published record needs no Zenodo access.
   if (!isPublicationReconciliation) {
