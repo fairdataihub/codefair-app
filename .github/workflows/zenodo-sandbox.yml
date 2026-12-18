@@ -1,0 +1,40 @@
+name: Zenodo sandbox integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zenodo-publication-sandbox
+  cancel-in-progress: false
+
+jobs:
+  sandbox-publication:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: publication-sandbox
+    defaults:
+      run:
+        working-directory: ui
+    env:
+      CODEFAIR_RUN_LIVE_PUBLICATION_TESTS: "1"
+      CODEFAIR_TEST_GITHUB_REPOSITORY: ${{ vars.CODEFAIR_TEST_GITHUB_REPOSITORY }}
+      CODEFAIR_TEST_GITHUB_TOKEN: ${{ secrets.CODEFAIR_TEST_GITHUB_TOKEN }}
+      CODEFAIR_TEST_SANDBOX_ZENODO_TOKEN: ${{ secrets.CODEFAIR_TEST_SANDBOX_ZENODO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: yarn
+          cache-dependency-path: ui/yarn.lock
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn test:publication:live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zenodo-sandbox-results
+          path: ui/test-results
+          retention-days: 14
