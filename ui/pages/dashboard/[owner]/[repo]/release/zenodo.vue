@@ -587,6 +587,13 @@ const zenodoPublishDOI = ref<string>("");
 const zenodoPublishTag = ref<string>("");
 const zenodoPublishErrorMessage = ref<string>("");
 const publishedZenodoRecordUrl = ref<string>("");
+const hasPendingGitHubRelease = computed(
+  () =>
+    data.value?.zenodoWorkflowStatus === "zenodo-published" &&
+    !!data.value.lastSelectedGithubRelease &&
+    !!data.value.lastSelectedGithubTag &&
+    !!data.value.lastPublishedZenodoDoi,
+);
 const canReconcilePublishedRelease = computed(
   () =>
     data.value?.zenodoWorkflowStatus === "zenodo-published" &&
@@ -909,6 +916,21 @@ const startZenodoPublishProcess = async (shouldPublish: boolean = false) => {
     zenodoDraftSpinner.value = false;
     fetchZenodoBadge();
   }
+};
+
+const finishSavedGitHubRelease = () => {
+  if (!hasPendingGitHubRelease.value || !data.value) return;
+  githubFormValue.value.release =
+    data.value.lastSelectedGithubRelease!.toString();
+  githubFormValue.value.tag = data.value.lastSelectedGithubTag;
+  const metadata = data.value.zenodoMetadata as Partial<ZenodoMetadata>;
+  zenodoFormValue.value = {
+    accessRight: metadata.accessRight ?? "open",
+    version: metadata.version ?? "",
+  };
+  // The published checkpoint supplies the record; no Zenodo selection is needed.
+  selectedExistingDeposition.value = "new";
+  return startZenodoPublishProcess(true);
 };
 
 const requestZenodoBadge = () => {
@@ -1307,6 +1329,45 @@ onBeforeUnmount(() => {
         again later or contact the Codefair team for assistance.
       </n-alert>
     </n-flex>
+
+    <CardDashboard
+      v-if="hasPendingGitHubRelease"
+      data-testid="github-release-recovery"
+      title="Finish GitHub release"
+      class="mt-6"
+    >
+      <template #content>
+        <n-flex vertical>
+          <p>
+            Zenodo has already published tag
+            <code>{{ data?.lastSelectedGithubTag }}</code
+            >. You can finish the GitHub release without reconnecting to Zenodo.
+          </p>
+
+          <NuxtLink
+            :to="zenodoDoiUrl(data!.lastPublishedZenodoDoi!)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-blue-600 underline dark:text-blue-400"
+          >
+            View published Zenodo record
+          </NuxtLink>
+
+          <n-alert v-if="zenodoPreflightError" type="error">
+            {{ zenodoPreflightError }}
+          </n-alert>
+
+          <n-button
+            data-testid="finish-github-release"
+            type="primary"
+            :loading="zenodoPublishSpinner"
+            @click="finishSavedGitHubRelease"
+          >
+            Finish GitHub release
+          </n-button>
+        </n-flex>
+      </template>
+    </CardDashboard>
 
     <h2 class="py-6">Required metadata files</h2>
 
@@ -2615,7 +2676,7 @@ onBeforeUnmount(() => {
             v-if="publishedZenodoRecordUrl"
             type="primary"
             size="small"
-            :disabled="zenodoPaused"
+            :disabled="zenodoPaused && !publishedZenodoRecordUrl"
             :loading="zenodoPublishSpinner"
             @click="startZenodoPublishProcess(true)"
           >
