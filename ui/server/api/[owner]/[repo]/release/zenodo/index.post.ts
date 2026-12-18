@@ -78,11 +78,12 @@ export default defineEventHandler(async (event) => {
   // When the caller wants to link an existing deposition, the ID must be a
   // valid positive integer (empty string or "new" would produce NaN downstream)
   if (useExistingDeposition) {
-    const parsedDepId = parseInt(zenodoDepositionId);
+    const parsedDepId = Number(zenodoDepositionId);
     if (
       !zenodoDepositionId ||
       zenodoDepositionId === "new" ||
-      isNaN(parsedDepId) ||
+      !/^[1-9]\d*$/.test(zenodoDepositionId) ||
+      !Number.isSafeInteger(parsedDepId) ||
       parsedDepId <= 0
     ) {
       throw createError({
@@ -119,20 +120,26 @@ export default defineEventHandler(async (event) => {
     throw publishInProgress();
   }
 
-  // Zenodo token check
-  // Publishing only needs a working token, not the full record list.
-  const zenodoToken = await validateZenodoToken(user?.id ?? "", {
-    listRecords: false,
-  });
+  const isPublicationReconciliation =
+    existingDep?.status === "zenodo-published" &&
+    existingDep.github_release_id === (parseInt(release) || null) &&
+    existingDep.github_tag_name === tag;
 
-  if (!zenodoToken.valid) {
-    // An outage says nothing about the token, so don't send the user to
-    // reconnect (which deletes it).
-    throw createError(
-      zenodoToken.reason === "unreachable"
-        ? { statusCode: 503, statusMessage: "zenodo-unreachable" }
-        : { statusCode: 400, statusMessage: "Zenodo token not found" },
-    );
+  // Finishing GitHub for an already-published record needs no Zenodo access.
+  if (!isPublicationReconciliation) {
+    const zenodoToken = await validateZenodoToken(user?.id ?? "", {
+      listRecords: false,
+    });
+
+    if (!zenodoToken.valid) {
+      // An outage says nothing about the token, so don't send the user to
+      // reconnect (which deletes it).
+      throw createError(
+        zenodoToken.reason === "unreachable"
+          ? { statusCode: 503, statusMessage: "zenodo-unreachable" }
+          : { statusCode: 400, statusMessage: "Zenodo token not found" },
+      );
+    }
   }
 
   // Validate GitHub release
@@ -156,10 +163,16 @@ export default defineEventHandler(async (event) => {
 
   const ghReleaseJson = await ghRelease.json();
 
-  const isPublicationReconciliation =
-    existingDep?.status === "zenodo-published" &&
-    existingDep.github_release_id === (parseInt(release) || null) &&
-    existingDep.github_tag_name === tag;
+  if (
+    isPublicationReconciliation &&
+    !ghReleaseJson.draft &&
+    ghReleaseJson.tag_name !== tag
+  ) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "published-release-tag-mismatch",
+    });
+  }
 
   if (!ghReleaseJson.draft && !isPublicationReconciliation) {
     throw createError({

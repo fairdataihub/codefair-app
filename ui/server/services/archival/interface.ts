@@ -16,6 +16,7 @@ export type ProgressStep =
   | "update_repo"
   | "upload_files"
   | "publish"
+  | "publish_github"
   | "error"
   | "complete";
 

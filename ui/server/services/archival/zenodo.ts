@@ -928,17 +928,60 @@ async function publishGitHubRelease(
   releaseId: string,
   userToken: string,
 ): Promise<void> {
+  const headers = {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${userToken}`,
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  const releaseUrl = `https://api.github.com/repos/${owner}/${repo}/releases/${releaseId}`;
+
+  const githubError = async (operation: string, response: Response) => {
+    const body = await response.json().catch(() => null);
+    const reason =
+      typeof body?.message === "string"
+        ? body.message.replace(/\s+/g, " ").trim().slice(0, 500)
+        : "";
+    logwatch.error({
+      action: "zenodo.publishGitHubRelease",
+      githubMessage: reason,
+      githubRequestId: response.headers.get("x-github-request-id"),
+      grantedScopes: response.headers.get("x-oauth-scopes"),
+      message: `${operation} (${response.status})`,
+      owner,
+      rateLimitRemaining: response.headers.get("x-ratelimit-remaining"),
+      rateLimitReset: response.headers.get("x-ratelimit-reset"),
+      releaseId,
+      repo,
+      requiredPermissions: response.headers.get(
+        "x-accepted-github-permissions",
+      ),
+      requiredScopes: response.headers.get("x-accepted-oauth-scopes"),
+      retryAfter: response.headers.get("retry-after"),
+      ssoRequired:
+        response.headers.get("x-github-sso")?.startsWith("required") ?? false,
+    });
+    return new HttpError(
+      `${operation}: ${response.status} ${response.statusText}${reason ? ` - ${reason}` : ""}`,
+      response.status,
+    );
+  };
+
+  // A maintainer may have published the draft manually after a partial failure.
+  // Avoid PATCHing it again, especially when release immutability is enabled.
+  const releaseRes = await fetch(releaseUrl, { headers });
+  if (!releaseRes.ok) {
+    throw await githubError("Failed to check GitHub release", releaseRes);
+  }
+  const currentRelease = await releaseRes.json();
+  if (currentRelease.draft === false) return;
+
   // Fetch the repo's default branch so we can pass it as target_commitish.
   // Without target_commitish, GitHub returns 422 when the release's tag doesn't
   // exist as a git ref yet (phantom draft tags). Using the default branch name
   // (not a SHA) ensures GitHub resolves to the current HEAD - which includes the
   // metadata commit pushed in step 4.
   const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${userToken}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
+    headers,
   });
 
   const defaultBranch = repoRes.ok
@@ -960,42 +1003,17 @@ async function publishGitHubRelease(
     repo,
   });
 
-  const res = await fetch(
-    `https://api.github.com/repos/${owner}/${repo}/releases/${releaseId}`,
-    {
-      body: JSON.stringify(patchBody),
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${userToken}`,
-        "Content-Type": "application/json",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-      method: "PATCH",
+  const res = await fetch(releaseUrl, {
+    body: JSON.stringify(patchBody),
+    headers: {
+      ...headers,
+      "Content-Type": "application/json",
     },
-  );
+    method: "PATCH",
+  });
 
   if (!res.ok) {
-    let ghErrorBody = "";
-    try {
-      ghErrorBody = await res.text();
-    } catch {
-      // ignore
-    }
-    logwatch.error({
-      action: "zenodo.publishGitHubRelease",
-      ghErrorBody,
-      message: `Failed to publish GitHub release (${res.status})`,
-      owner,
-      releaseId,
-      repo,
-      stack: new Error(
-        `Failed to publish GitHub release: ${res.status} ${res.statusText}`,
-      ).stack,
-    });
-    throw new HttpError(
-      `Failed to publish GitHub release: ${res.status} ${res.statusText}`,
-      res.status,
-    );
+    throw await githubError("Failed to publish GitHub release", res);
   }
 
   logwatch.info({
@@ -1202,16 +1220,6 @@ export async function beginZenodoPublication(
     userId,
   } = opts;
 
-  const initialToken = await getZenodoAccessToken(userId);
-  if (!initialToken)
-    return { error: "Zenodo token not found for user", success: false };
-
-  // Publications can outlive an access token, so each request asks for the
-  // current one; a refresh mid-run is then picked up instead of revoked.
-  const client = new ZenodoRdmClient(
-    zenodoApiEndpoint(),
-    async () => (await getZenodoAccessToken(userId)) ?? initialToken,
-  );
   const checkpoint = await prisma.zenodoDeposition.findFirst({
     where: { repository_id: repositoryId },
   });
@@ -1247,16 +1255,24 @@ export async function beginZenodoPublication(
     });
   };
 
-  // Zenodo is published while GitHub is still a draft: finish only the local
-  // half of the transaction instead of minting another Zenodo version.
+  // Finish an interrupted publication, or recognize a repeated completed one,
+  // without minting another Zenodo version for the same GitHub release.
   const finishGitHubRelease = async (
     publishedDoi: string,
     recordId: number,
+    htmlUrl = `${zenodoEndpoint()}/records/${recordId}`,
   ): Promise<PublicationResult> => {
+    const data = { doi: publishedDoi, htmlUrl };
+    await onProgress?.({
+      data,
+      message: "Zenodo record published",
+      status: "completed",
+      step: "publish",
+    });
     await onProgress?.({
       message: "Finishing the GitHub release for the published Zenodo record…",
       status: "in_progress",
-      step: "publish",
+      step: "publish_github",
     });
     try {
       await publishGitHubRelease(owner, repo, release, userAccessToken);
@@ -1265,30 +1281,36 @@ export async function beginZenodoPublication(
         where: { repository_id: repositoryId },
       });
       await refreshDashboard();
-      const data = {
-        doi: publishedDoi,
-        htmlUrl: `${zenodoEndpoint()}/records/${recordId}`,
-      };
       await onProgress?.({
         data,
-        message: "Successfully published to Zenodo!",
+        message: "GitHub release published",
         status: "completed",
-        step: "publish",
+        step: "publish_github",
+      });
+      logwatch.info({
+        action: "zenodo.publish.complete",
+        doi: publishedDoi,
+        message: "InvenioRDM publication workflow completed successfully",
+        owner,
+        repo,
+        userId,
       });
       return { data, success: true };
     } catch (error: any) {
-      logFailure("publish", error, recordId);
+      logFailure("publish_github", error, recordId);
       await onProgress?.({
+        data,
         message: error.message,
         status: "error",
-        step: "publish",
+        step: "publish_github",
       });
       return { error: error.message, success: false };
     }
   };
 
   if (
-    checkpoint?.status === "zenodo-published" &&
+    (checkpoint?.status === "zenodo-published" ||
+      checkpoint?.status === "published") &&
     checkpoint.github_release_id === (parseInt(release) || null) &&
     checkpoint.github_tag_name === tag &&
     checkpoint.zenodo_id &&
@@ -1299,6 +1321,18 @@ export async function beginZenodoPublication(
       checkpoint.zenodo_id,
     );
   }
+
+  // GitHub-only recovery above never needs to contact Zenodo or refresh a token.
+  const initialToken = await getZenodoAccessToken(userId);
+  if (!initialToken)
+    return { error: "Zenodo token not found for user", success: false };
+
+  // Publications can outlive an access token, so each request asks for the
+  // current one; a refresh mid-run is then picked up instead of revoked.
+  const client = new ZenodoRdmClient(
+    zenodoApiEndpoint(),
+    async () => (await getZenodoAccessToken(userId)) ?? initialToken,
+  );
 
   await onProgress?.({
     message: "Loading repository metadata…",
@@ -1759,7 +1793,7 @@ export async function beginZenodoPublication(
   });
 
   await onProgress?.({
-    message: "Publishing to Zenodo and releasing on GitHub…",
+    message: "Publishing to Zenodo…",
     status: "in_progress",
     step: "publish",
   });
@@ -1806,13 +1840,6 @@ export async function beginZenodoPublication(
       },
       where: { repository_id: repositoryId },
     });
-
-    await publishGitHubRelease(owner, repo, release, userAccessToken);
-    await prisma.zenodoDeposition.update({
-      data: { status: "published" },
-      where: { repository_id: repositoryId },
-    });
-    await refreshDashboard();
   } catch (error: any) {
     // Keep zenodo-published checkpoints intact so a retry finishes GitHub only.
     const latest = await prisma.zenodoDeposition.findFirst({
@@ -1830,22 +1857,7 @@ export async function beginZenodoPublication(
     return failDraft(error, "publish");
   }
 
-  const data = { doi: publishedDoi, htmlUrl };
-  await onProgress?.({
-    data,
-    message: "Successfully published to Zenodo!",
-    status: "completed",
-    step: "publish",
-  });
-  logwatch.info({
-    action: "zenodo.publish.complete",
-    doi: publishedDoi,
-    message: "InvenioRDM publication workflow completed successfully",
-    owner,
-    repo,
-    userId,
-  });
-  return { data, success: true };
+  return finishGitHubRelease(publishedDoi, workingRecordId, htmlUrl);
 }
 
 // ===== ArchivalProvider implementation ==============================
