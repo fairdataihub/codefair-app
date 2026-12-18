@@ -43,7 +43,9 @@ conditions before it seeds files. Keep the repository for inspecting a failure.
    token needs `deposit:write` and `deposit:actions`.
 3. Set `CODEFAIR_TEST_GITHUB_REPOSITORY` to the fixture and keep the explicit
    `CODEFAIR_RUN_LIVE_PUBLICATION_TESTS=1` opt-in.
-4. Run `yarn test:publication:live` from `ui`.
+4. Run `yarn test:publication:live:local` from `ui` to load that local file.
+   CI uses `yarn test:publication:live` with credentials supplied through its
+   environment; it does not read or require a local dotenv file.
 
 The test seeds citation metadata, generates a 256 KiB binary asset, runs the real
 publication workflow, injects one GitHub 403 after real Zenodo publication, then
