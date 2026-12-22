@@ -34,3 +34,27 @@ jobs:
           name: zenodo-publication-coverage
           path: ui/coverage
           retention-days: 14
+
+  publication-browser:
+    name: Zenodo publication browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: yarn
+          cache-dependency-path: ui/yarn.lock
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn playwright install --with-deps chromium
+      - run: yarn test:publication:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zenodo-publication-browser
+          path: ui/test-results/publication-browser
+          retention-days: 14

@@ -80,6 +80,41 @@ For GitHub Actions, create a `publication-sandbox` environment with secrets
 Run `Zenodo sandbox integration` manually after the workflow has reached the
 default branch. Never expose these secrets to PR test jobs.
 
+## Browser recovery checks
+
+Run these from `ui`:
+
+```sh
+yarn playwright install chromium # First run on this machine
+yarn test:publication:browser
+```
+
+The runner compiles the actual release page and its recovery/progress components
+with the installed Vue compiler. Headless Chromium talks to the actual publication
+POST handler, service and RDM client through an isolated HTTP fixture. The server
+binds only to loopback on an OS-assigned port and closes when the suite finishes.
+It does not start Nuxt, load `.env`, or need a database or service credentials.
+
+The tests establish a partial checkpoint using the real service and simulated
+GitHub/Zenodo responses, then exercise browser controls to verify:
+
+- A GitHub failure leaves the published Zenodo link visible and its progress step
+  complete; retry finishes GitHub with the same DOI and exactly one Zenodo record.
+- Reloading keeps recovery available while Zenodo is disconnected and paused.
+- An already manually published GitHub release completes without another PATCH.
+- A changed release tag produces an error and keeps the checkpoint intact.
+
+Screenshots and Playwright traces go to `test-results/publication-browser/`.
+For example, `yarn playwright show-trace <trace.zip>` opens a saved trace.
+CI retains these artifacts for 14 days. Both regression and browser jobs must
+pass before either deployment workflow can continue.
+
+The browser fixture substitutes authentication, persistence, Nuxt app services and
+external APIs. It tests the real page-to-handler recovery path, including SSE,
+but does not verify staging cookies, deployed database behavior, proxy settings
+or real organization OAuth permissions. The separate sandbox suite checks real
+GitHub/Zenodo requests; deployed-environment checks remain separate.
+
 ## Dispose of credentials
 
 After testing, revoke the dedicated Zenodo token in the sandbox account's
