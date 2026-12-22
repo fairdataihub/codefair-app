@@ -33,7 +33,7 @@ jobs:
         with:
           name: zenodo-publication-coverage
           path: ui/coverage
-          retention-days: 14
+          retention-days: 1
 
   publication-browser:
     name: Zenodo publication browser
@@ -57,4 +57,4 @@ jobs:
         with:
           name: zenodo-publication-browser
           path: ui/test-results/publication-browser
-          retention-days: 14
+          retention-days: 1
