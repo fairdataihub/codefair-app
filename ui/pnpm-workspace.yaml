@@ -1,0 +1,19 @@
+# Keep the existing flat layout for Nuxt modules and the Prisma runtime image.
+nodeLinker: hoisted
+
+# Five days, including transitive packages and frozen-lockfile installs.
+minimumReleaseAge: 7200
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+trustLockfile: false
+blockExoticSubdeps: true
+
+allowBuilds:
+  "@parcel/watcher": true
+  "@prisma/client": true
+  "@prisma/engines": true
+  esbuild: true
+  prisma: true
+  sharp: true
+  unrs-resolver: true
+  vue-demi: true

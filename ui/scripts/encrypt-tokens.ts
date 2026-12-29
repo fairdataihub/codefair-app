@@ -9,9 +9,9 @@
  * value to GitHub or Zenodo as the token and fail.
  *
  * Usage (from ui/):
- *   DATABASE_URL=... TOKEN_ENCRYPTION_KEY=... yarn tokens:encrypt            # dry run
- *   DATABASE_URL=... TOKEN_ENCRYPTION_KEY=... yarn tokens:encrypt --apply    # encrypt
- *   DATABASE_URL=... TOKEN_ENCRYPTION_KEY=... yarn tokens:encrypt --decrypt --apply
+ *   DATABASE_URL=... TOKEN_ENCRYPTION_KEY=... pnpm tokens:encrypt            # dry run
+ *   DATABASE_URL=... TOKEN_ENCRYPTION_KEY=... pnpm tokens:encrypt --apply    # encrypt
+ *   DATABASE_URL=... TOKEN_ENCRYPTION_KEY=... pnpm tokens:encrypt --decrypt --apply
  *
  * TOKEN_ENCRYPTION_KEY must be the key the app uses on that environment.
  * The script refuses to run when an already encrypted value does not decrypt
@@ -29,7 +29,7 @@ import {
 } from "../server/utils/tokenCrypto";
 
 const USAGE =
-  "Usage: yarn tokens:encrypt [--apply] [--decrypt]\n" +
+  "Usage: pnpm tokens:encrypt [--apply] [--decrypt]\n" +
   "  (no flags)  dry run, reports what would change\n" +
   "  --apply     write the changes\n" +
   "  --decrypt   decrypt instead of encrypt (rollback)";
