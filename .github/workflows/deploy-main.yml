@@ -10,6 +10,10 @@ on:
       - main
   workflow_dispatch:
 
+# Deploys use their own secrets, so the GitHub token only needs to read code
+permissions:
+  contents: read
+
 jobs:
   publication-tests:
     uses: ./.github/workflows/zenodo-tests.yml
