@@ -106,7 +106,9 @@ GitHub/Zenodo responses, then exercise browser controls to verify:
 
 Screenshots and Playwright traces go to `test-results/publication-browser/`.
 For example, `pnpm playwright show-trace <trace.zip>` opens a saved trace.
-CI retains these artifacts for one day, matching the repository retention cap. Both regression and browser jobs must
+CI requests 14 days of artifact retention. Set the repository Actions artifact
+and log retention to at least 14 days too; a lower repository setting shortens
+the actual retention period. Both regression and browser jobs must
 pass before either deployment workflow can continue.
 
 The browser fixture substitutes authentication, persistence, Nuxt app services and
