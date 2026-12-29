@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
     },
   });
 
-  if (!zenodo) {
+  if (!zenodo?.last_published_zenodo_doi) {
     throw createError({
       statusCode: 404,
       statusMessage: "zenodo-not-found",
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const format = {
     color: "blue",
     label: "DOI",
-    message: `${zenodo.last_published_zenodo_doi}`,
+    message: zenodo.last_published_zenodo_doi,
   };
 
   // Create the badge with badge-maker
