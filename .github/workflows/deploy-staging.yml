@@ -11,6 +11,9 @@ on:
   workflow_dispatch:
 
 jobs:
+  publication-tests:
+    uses: ./.github/workflows/zenodo-tests.yml
+
   deploy-ui:
     runs-on: ubuntu-latest
     # The new code reads columns added by the migrations (User.role on
@@ -90,6 +93,7 @@ jobs:
       # - run: kamal redeploy --verbose
 
   deploy-validator:
+    needs: publication-tests
     runs-on: ubuntu-latest
     environment: stg
     defaults:
@@ -148,6 +152,7 @@ jobs:
       # - run: kamal redeploy --verbose
 
   migrate-db:
+    needs: publication-tests
     runs-on: ubuntu-latest
     environment: stg
     defaults:
