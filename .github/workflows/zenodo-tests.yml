@@ -56,7 +56,17 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm playwright install --with-deps chromium
+      # package.json sets the Playwright version. An update changes the cache key,
+      # so this file never needs a version of its own.
+      - id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell
+      # Skips the download when cached. Leaves out --with-deps: the runner already
+      # has Chromium's libraries, and the extra fonts can take minutes to download.
+      - run: pnpm playwright install --only-shell chromium
       - run: pnpm test:publication:browser
       - uses: actions/upload-artifact@v4
         if: always()
