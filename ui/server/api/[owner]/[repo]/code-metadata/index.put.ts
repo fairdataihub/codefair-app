@@ -88,10 +88,10 @@ export default defineEventHandler(async (event) => {
   const parsedBody = bodySchema.safeParse(body);
 
   if (!parsedBody.success) {
-    console.error(parsedBody.error.errors);
+    console.error(parsedBody.error.issues);
 
     throw createError({
-      data: parsedBody.error.errors,
+      data: parsedBody.error.issues,
       statusCode: 400,
       statusMessage: "The provided parameters are invalid",
     });

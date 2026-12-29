@@ -224,6 +224,7 @@ const navigateToPR = () => {
             <MdEditor
               v-model="readmeContent"
               preview-theme="github"
+              no-echarts
               language="en-US"
               :theme="isDark ? 'dark' : 'light'"
               :toolbars-exclude="[

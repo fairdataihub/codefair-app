@@ -528,6 +528,7 @@ const navigateToPR = () => {
                 'catalog',
               ]"
               preview-theme="github"
+              no-echarts
               :show-code-row-number="true"
               :sanitize="sanitize"
             />
