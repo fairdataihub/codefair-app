@@ -11,7 +11,7 @@ import { logwatch } from "~/server/utils/logwatch";
 const bodySchema = z
   .object({
     action: z.string().min(1),
-    context: z.record(z.unknown()).optional(),
+    context: z.record(z.string(), z.unknown()).optional(),
     level: z
       .enum(["trace", "debug", "info", "warn", "error", "critical"])
       .default("error"),

@@ -660,7 +660,10 @@ function renderMetadata(
   }
 
   const sanitize = (msg: string | undefined | null) =>
-    (msg ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+    (msg ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/\|/g, "\\|")
+      .replace(/\r\n?|\n/g, " ");
 
   const citDisplay = getValidationDisplay(citationValidation);
   const codDisplay = getValidationDisplay(codemetaValidation);

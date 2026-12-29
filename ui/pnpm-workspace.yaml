@@ -17,3 +17,14 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   vue-demi: true
+
+# Security fixes for packages whose parent still asks for a vulnerable version.
+# Remove an entry once its parent allows the fixed version.
+overrides:
+  # Only used by @mapbox/node-pre-gyp's install command, which nothing here runs
+  "@mapbox/node-pre-gyp>tar": ^8.0.2
+  # Only fixed in 11. Used by build and lint tools that still ask for 9 or 10
+  "minimatch@9": ^11.0.8
+  "minimatch@10": ^11.0.8
+  # @tailwindcss/typography pins 6.0.10 exactly
+  "@tailwindcss/typography>postcss-selector-parser": ^6.1.6
