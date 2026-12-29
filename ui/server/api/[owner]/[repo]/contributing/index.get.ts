@@ -47,6 +47,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     contribContent: contrib?.contrib_content || "",
+    contribPath: contrib?.contains_contrib ? contrib.contrib_path : "",
     contribTitle: contrib?.contrib_template_type || "",
   };
 });

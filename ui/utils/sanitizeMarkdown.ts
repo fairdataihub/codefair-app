@@ -4,6 +4,8 @@ interface MarkdownSanitizerOptions {
   /** Hostname Codefair runs on, so repository content cannot call its API. */
   appHostname: string;
   owner: string;
+  /** Where the file is in the repository. Leave out for the top folder. */
+  path?: string;
   repo: string;
 }
 
@@ -52,7 +54,8 @@ const MATH_TAGS = [
 ];
 
 const ALIGNED_TAGS = ["div", "h1", "h2", "h3", "h4", "h5", "h6", "p"];
-const CODEFAIR_BADGE_PATH = /^\/api\/badge\/[\w.-]+\/[\w.-]+$/;
+// Codefair hands out /badge links, and /api/badge serves the image
+const CODEFAIR_BADGE_PATH = /^(?:\/api)?\/badge\/[\w.-]+\/[\w.-]+$/;
 
 /**
  * Finds where an image in the Markdown should load from.
@@ -61,19 +64,21 @@ const CODEFAIR_BADGE_PATH = /^\/api\/badge\/[\w.-]+\/[\w.-]+$/;
  */
 function resolveImageSource(
   src: string | undefined,
-  { appHostname, owner, repo }: MarkdownSanitizerOptions,
+  { appHostname, owner, path = "", repo }: MarkdownSanitizerOptions,
 ) {
   if (!src) return undefined;
 
   try {
     // Relative paths point at files in the repository, not at Codefair
     const isRootPath = /^\/(?![/\\])/.test(src);
-    const url = new URL(
-      isRootPath ? src.slice(1) : src,
-      `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/`,
-    );
+    const root = `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/`;
+    const url = isRootPath
+      ? new URL(src.slice(1), root)
+      : new URL(src, new URL(path, root));
 
-    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+    // Plain http could reach services on the reader's own network
+    if (url.protocol === "http:") url.protocol = "https:";
+    if (url.protocol !== "https:") return undefined;
 
     // An image request to Codefair carries the user's session, and some GET
     // routes start work. Only the public badge is safe to load.

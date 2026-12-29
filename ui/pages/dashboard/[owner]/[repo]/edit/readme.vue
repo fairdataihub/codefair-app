@@ -84,6 +84,7 @@ if (data.value) {
 const sanitize = createMarkdownSanitizer({
   appHostname: useRequestURL().hostname,
   owner,
+  path: data.value?.readmePath,
   repo,
 });
 
