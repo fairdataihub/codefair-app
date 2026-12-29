@@ -1,0 +1,34 @@
+name: Dependency audit
+
+# Runs from main only, as GitHub does for every schedule. A failed run means a
+# high or critical vulnerability needs a decision that day, not on the weekly
+# update. GitHub emails whoever last changed the schedule below.
+on:
+  schedule:
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: pnpm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # Reads the lockfile, so nothing is installed. Lower severities are printed
+      # too, but only high and critical ones fail the run.
+      - run: pnpm audit
+        continue-on-error: true
+      - run: pnpm audit --audit-level high
