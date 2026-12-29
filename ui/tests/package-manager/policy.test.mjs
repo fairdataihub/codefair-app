@@ -111,7 +111,7 @@ describe("repository setup", () => {
         .flatMap((job) => job.steps ?? [])
         .map((step) => step.run ?? "")
         .join("\n");
-      assert.doesNotMatch(commands, /\byarn\b|\bnpm (ci|install)\b/, file);
+      assert.doesNotMatch(commands, /\byarn\b|\bnpm (ci|i|install|add)\b/, file);
       assert.doesNotMatch(
         commands,
         /pnpm install(?! --frozen-lockfile)/,
@@ -127,8 +127,17 @@ describe("repository setup", () => {
     assert.equal(policy.trustLockfile, false);
     assert.equal(policy.blockExoticSubdeps, true);
     assert.notEqual(policy.dangerouslyAllowAllBuilds, true);
-    for (const [name, allowed] of Object.entries(policy.allowBuilds))
-      assert.equal(typeof allowed, "boolean", `${name} is undecided`);
+    // Listed here too, so adding or dropping an approval is a deliberate change
+    assert.deepEqual(policy.allowBuilds, {
+      "@parcel/watcher": true,
+      "@prisma/client": true,
+      "@prisma/engines": true,
+      esbuild: true,
+      prisma: true,
+      sharp: true,
+      "unrs-resolver": true,
+      "vue-demi": true,
+    });
   });
 });
 
