@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Propose Playwright updates to staging. CI reads the version from
+  # package.json, so no workflow file has to change with it.
+  - package-ecosystem: npm
+    directory: /ui
+    target-branch: staging
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: playwright
+    # Match the five-day wait in pnpm-workspace.yaml, or the install is refused
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "build: :arrow_up:"
