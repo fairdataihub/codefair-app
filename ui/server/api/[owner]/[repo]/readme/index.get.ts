@@ -34,5 +34,8 @@ export default defineEventHandler(async (event) => {
 
   await repoWritePermissions(event, owner, repo);
 
-  return { readmeContent: readme.readme_content || "" };
+  return {
+    readmeContent: readme.readme_content || "",
+    readmePath: readme.contains_readme ? readme.readme_path : "",
+  };
 });
