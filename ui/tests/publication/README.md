@@ -1,6 +1,6 @@
 # Publication regression tests
 
-Run `yarn test:publication` from `ui`. Add `--coverage` to produce a coverage
+Run `pnpm test:publication` from `ui`. Add `--coverage` to produce a coverage
 report. These tests run the actual orchestrator, RDM client, upload scheduler,
 token encryption, OAuth state validation and publication request handler. They
 replace database access, repository commits and HTTP with isolated fixtures.
@@ -43,8 +43,8 @@ conditions before it seeds files. Keep the repository for inspecting a failure.
    token needs `deposit:write` and `deposit:actions`.
 3. Set `CODEFAIR_TEST_GITHUB_REPOSITORY` to the fixture and keep the explicit
    `CODEFAIR_RUN_LIVE_PUBLICATION_TESTS=1` opt-in.
-4. Run `yarn test:publication:live:local` from `ui` to load that local file.
-   CI uses `yarn test:publication:live` with credentials supplied through its
+4. Run `pnpm test:publication:live:local` from `ui` to load that local file.
+   CI uses `pnpm test:publication:live` with credentials supplied through its
    environment; it does not read or require a local dotenv file.
 
 The test seeds citation metadata, generates a 256 KiB binary asset, runs the real
@@ -85,8 +85,8 @@ default branch. Never expose these secrets to PR test jobs.
 Run these from `ui`:
 
 ```sh
-yarn playwright install chromium # First run on this machine
-yarn test:publication:browser
+pnpm playwright install chromium # First run on this machine
+pnpm test:publication:browser
 ```
 
 The runner compiles the actual release page and its recovery/progress components
@@ -105,7 +105,7 @@ GitHub/Zenodo responses, then exercise browser controls to verify:
 - A changed release tag produces an error and keeps the checkpoint intact.
 
 Screenshots and Playwright traces go to `test-results/publication-browser/`.
-For example, `yarn playwright show-trace <trace.zip>` opens a saved trace.
+For example, `pnpm playwright show-trace <trace.zip>` opens a saved trace.
 CI retains these artifacts for one day, matching the repository retention cap. Both regression and browser jobs must
 pass before either deployment workflow can continue.
 

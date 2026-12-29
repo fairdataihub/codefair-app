@@ -19,15 +19,18 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: yarn
-          cache-dependency-path: ui/yarn.lock
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
       # Tests import source directly and mock persistence. Nuxt/Prisma setup
       # scripts, a database and GitHub/Zenodo credentials are unnecessary here.
-      - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn test:publication --coverage
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm test:publication --coverage
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,14 +47,17 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: yarn
-          cache-dependency-path: ui/yarn.lock
-      - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn playwright install --with-deps chromium
-      - run: yarn test:publication:browser
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm playwright install --with-deps chromium
+      - run: pnpm test:publication:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:

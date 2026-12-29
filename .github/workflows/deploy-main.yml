@@ -14,6 +14,9 @@ jobs:
   publication-tests:
     uses: ./.github/workflows/zenodo-tests.yml
 
+  pnpm-checks:
+    uses: ./.github/workflows/pnpm-checks.yml
+
   deploy-ui:
     runs-on: ubuntu-latest
     # The new code reads columns added by the migrations (User.role on
@@ -93,7 +96,7 @@ jobs:
       # - run: kamal redeploy --verbose
 
   deploy-validator:
-    needs: publication-tests
+    needs: [publication-tests, pnpm-checks]
     runs-on: ubuntu-latest
     environment: prd
     defaults:
@@ -152,7 +155,7 @@ jobs:
       # - run: kamal redeploy --verbose
 
   migrate-db:
-    needs: publication-tests
+    needs: [publication-tests, pnpm-checks]
     runs-on: ubuntu-latest
     environment: prd
     defaults:
@@ -164,12 +167,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
 
-      - run: yarn install
+      - run: pnpm install --frozen-lockfile
 
-      - run: yarn prisma:generate
+      - run: pnpm prisma:generate
 
-      - run: yarn prisma:migrate:deploy > /dev/null
+      - run: pnpm prisma:migrate:deploy > /dev/null

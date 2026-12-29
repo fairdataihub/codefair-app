@@ -1,0 +1,36 @@
+name: pnpm checks
+
+on:
+  pull_request:
+    branches: [staging, main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-manager:
+    name: pnpm install, policy and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      # Runs approved install scripts, as the Docker build does. No secrets or
+      # database are needed.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:package-manager
+      - run: pnpm prisma:generate
+      - run: pnpm typecheck
+      - run: pnpm build
