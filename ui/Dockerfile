@@ -10,16 +10,17 @@ WORKDIR /app
 ARG DATABASE_URL
 
 # Copy only necessary files for dependency installation
-COPY package.json yarn.lock ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY prisma ./prisma/
 
-RUN yarn install --frozen-lockfile \
-  && yarn prisma:generate \
-  && yarn cache clean
+RUN npm install --global pnpm@12.23.0 \
+  && pnpm install --frozen-lockfile \
+  && pnpm prisma:generate \
+  && pnpm store prune
 
 # Copy source files and build
 COPY . .
-RUN yarn run build
+RUN pnpm run build
 
 # Production stage
 FROM node:24-alpine

@@ -6,7 +6,7 @@
   "scripts": {
     "tunnel": "lt --port 3000 --subdomain codefair",
     "db:activate-central-api": "tsx scripts/activate-central-api.ts",
-    "build-full": "yarn prisma:migrate:deploy && nuxt build && yarn prisma:generate",
+    "build-full": "pnpm prisma:migrate:deploy && nuxt build && pnpm prisma:generate",
     "build": "nuxt build",
     "dev": "nuxt dev",
     "start": "node .output/server/index.mjs",
@@ -21,15 +21,16 @@
     "postinstall": "nuxt prepare",
     "lint:js": "eslint --ext .js,.ts,.vue --ignore-path .gitignore .",
     "lint:prettier": "prettier --check .",
-    "lint": "yarn lint:js && yarn lint:prettier",
-    "lint:fix": "prettier --write --list-different . && yarn lint:js --fix",
-    "prune:branches": "npx git-removed-branches --prune --force",
-    "reset": "rm -rf node_modules && rm -rf .nuxt && rm -rf .output && rm -rf dist && yarn install",
-    "test": "yarn test:publication",
+    "lint": "pnpm lint:js && pnpm lint:prettier",
+    "lint:fix": "prettier --write --list-different . && pnpm lint:js --fix",
+    "prune:branches": "pnpm exec git-removed-branches --prune --force",
+    "reset": "rm -rf node_modules && rm -rf .nuxt && rm -rf .output && rm -rf dist && pnpm install",
+    "test": "pnpm test:publication",
+    "test:package-manager": "node --test tests/package-manager/policy.test.mjs",
     "test:publication": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.publication.config.cjs --runInBand",
     "test:publication:browser": "node tests/browser/run.mjs",
     "test:publication:live": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.publication-live.config.cjs --runInBand",
-    "test:publication:live:local": "dotenv -e .env.publication-test.local -- yarn test:publication:live",
+    "test:publication:live:local": "dotenv -e .env.publication-test.local -- pnpm test:publication:live",
     "typecheck": "nuxt typecheck",
     "analytics": "tsx ./scripts/analytics.ts",
     "tokens:encrypt": "tsx ./scripts/encrypt-tokens.ts",
@@ -131,6 +132,7 @@
     "typescript": "^5.6.2",
     "vue-tsc": "3.3.11"
   },
+  "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=24.0.0"
   }

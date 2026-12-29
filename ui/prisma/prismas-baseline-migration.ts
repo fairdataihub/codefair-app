@@ -25,18 +25,18 @@ if (!fs.existsSync(initMigrationFolder)) {
   console.log("Creating baseline migration folder...");
   fs.mkdirSync(initMigrationFolder, { recursive: true });
   // Step 2: Generate baseline migration with prisma migrate diff
-  const diffCommand: string = `npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > ${path.join(initMigrationFolder, "migration.sql")}`;
+  const diffCommand: string = `pnpm exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > ${path.join(initMigrationFolder, "migration.sql")}`;
   runCommand(diffCommand);
 
   // Step 3: Mark baseline migration as applied
-  const resolveCommand: string = `npx prisma migrate resolve --applied 0_init`;
+  const resolveCommand: string = `pnpm exec prisma migrate resolve --applied 0_init`;
   runCommand(resolveCommand);
 }
 
 console.log("Baseline migration created and marked as applied.");
 
 // Step 4: Now you can run migrations programmatically (optional)
-const deployMigrationsCommand: string = `npx prisma migrate deploy`;
+const deployMigrationsCommand: string = `pnpm exec prisma migrate deploy`;
 runCommand(deployMigrationsCommand);
 
 console.log("Migrations deployed.");

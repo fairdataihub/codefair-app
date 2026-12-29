@@ -25,13 +25,16 @@ jobs:
       CODEFAIR_TEST_SANDBOX_ZENODO_TOKEN: ${{ secrets.CODEFAIR_TEST_SANDBOX_ZENODO_TOKEN }}
     steps:
       - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: yarn
-          cache-dependency-path: ui/yarn.lock
-      - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn test:publication:live
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm test:publication:live
       - uses: actions/upload-artifact@v4
         if: always()
         with:
