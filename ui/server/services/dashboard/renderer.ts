@@ -663,7 +663,7 @@ function renderMetadata(
     (msg ?? "")
       .replace(/\\/g, "\\\\")
       .replace(/\|/g, "\\|")
-      .replace(/\r?\n/g, " ");
+      .replace(/\r\n?|\n/g, " ");
 
   const citDisplay = getValidationDisplay(citationValidation);
   const codDisplay = getValidationDisplay(codemetaValidation);
