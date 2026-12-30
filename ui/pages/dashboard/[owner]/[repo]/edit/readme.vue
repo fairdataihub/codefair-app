@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import sanitizeHtml from "sanitize-html";
 import { MdEditor, config } from "md-editor-v3";
 import TargetBlankExtension from "@/utils/TargetBlankExtension";
 import { useBreadcrumbsStore } from "@/stores/breadcrumbs";
@@ -24,6 +23,8 @@ config({
   },
 
   markdownItConfig(md) {
+    // GitHub joins single line breaks in Markdown files
+    md.set({ breaks: false });
     md.use(TargetBlankExtension);
   },
 });
@@ -80,7 +81,12 @@ if (data.value) {
   displayReadmeEditor.value = true;
 }
 
-const sanitize = (html: string) => sanitizeHtml(html);
+const sanitize = createMarkdownSanitizer({
+  appHostname: useRequestURL().hostname,
+  owner,
+  path: data.value?.readmePath,
+  repo,
+});
 
 const saveReadmeDraft = async () => {
   submitLoading.value = true;
@@ -221,22 +227,32 @@ const navigateToPR = () => {
               </p>
             </template>
 
-            <MdEditor
-              v-model="readmeContent"
-              preview-theme="github"
-              language="en-US"
-              :theme="isDark ? 'dark' : 'light'"
-              :toolbars-exclude="[
-                'preview',
-                'fullscreen',
-                'save',
-                'pageFullscreen',
-                'github',
-                'catalog',
-              ]"
-              :show-code-row-number="true"
-              :sanitize="sanitize"
-            />
+            <!-- The server cannot know the color mode, so it would send a light
+                 editor that stays partly light in dark mode -->
+            <ClientOnly>
+              <MdEditor
+                v-model="readmeContent"
+                preview-theme="github"
+                no-echarts
+                no-mermaid
+                language="en-US"
+                :theme="isDark ? 'dark' : 'light'"
+                :toolbars-exclude="[
+                  'preview',
+                  'fullscreen',
+                  'save',
+                  'pageFullscreen',
+                  'github',
+                  'catalog',
+                ]"
+                :show-code-row-number="true"
+                :sanitize="sanitize"
+              />
+
+              <template #fallback>
+                <div class="h-[500px] w-full" />
+              </template>
+            </ClientOnly>
           </n-form-item>
         </TransitionFade>
       </n-flex>

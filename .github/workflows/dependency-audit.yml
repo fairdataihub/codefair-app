@@ -1,0 +1,48 @@
+name: Dependency audit
+
+# GitHub runs schedules from main only, so this audits both deployed branches to
+# catch problems that are only on staging. A failed run means a
+# high or critical vulnerability needs a decision that day, not on the weekly
+# update. GitHub emails whoever last changed the schedule below.
+on:
+  schedule:
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: pnpm audit (${{ matrix.branch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, staging]
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      # pnpm audit runs the branch's own pnpm hooks, and this job can write to the
+      # cache main uses. So it never checks out staging, and only reads its lockfile.
+      - name: Use the staging lockfile
+        if: matrix.branch == 'staging'
+        run: |
+          git fetch --depth 1 origin staging
+          git show FETCH_HEAD:ui/pnpm-lock.yaml > pnpm-lock.yaml
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # Reads the lockfile, so nothing is installed. Lower severities are printed
+      # too, but only high and critical ones fail the run.
+      - run: pnpm audit
+        continue-on-error: true
+      - run: pnpm audit --audit-level high

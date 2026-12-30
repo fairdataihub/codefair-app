@@ -17,8 +17,8 @@ We'd also love PRs. If you're thinking of a large PR, we advise opening up an is
 ## Submitting a pull request
 
 1. [Fork][fork] and clone the repository.
-1. Configure and install the dependencies: `npm install`.
-1. Make sure the tests pass on your machine: `npm test`, note: these tests also apply the linter, so there's no need to lint separately.
+1. Install Node.js 24 or newer and pnpm 12.23.0, then run `cd ui` and `pnpm install --frozen-lockfile`. See [the UI setup guide](ui/README.md) for the five-day dependency policy.
+1. Run `pnpm test:publication`, `pnpm test:publication:browser`, `pnpm test:package-manager` and `pnpm lint` from `ui`. Publication tests do not run the linter.
 1. Create a new branch: `git checkout -b my-branch-name`.
 1. Make your change, add tests, and make sure the tests still pass.
 1. Push to your fork and [submit a pull request][pr].

@@ -69,7 +69,7 @@ const { default: publish } =
 const bundle = process.env.CODEFAIR_BROWSER_BUILD_DIR;
 if (!bundle)
   throw new Error(
-    "Run yarn test:publication:browser to build the real page first",
+    "Run pnpm test:publication:browser to build the real page first",
   );
 const artifacts = resolve("test-results/publication-browser");
 const api = "/api/fixture-owner/fixture-repository/release/zenodo";

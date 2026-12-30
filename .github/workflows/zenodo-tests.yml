@@ -19,21 +19,24 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: yarn
-          cache-dependency-path: ui/yarn.lock
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
       # Tests import source directly and mock persistence. Nuxt/Prisma setup
       # scripts, a database and GitHub/Zenodo credentials are unnecessary here.
-      - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn test:publication --coverage
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm test:publication --coverage
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: zenodo-publication-coverage
           path: ui/coverage
-          retention-days: 1
+          retention-days: 14
 
   publication-browser:
     name: Zenodo publication browser
@@ -44,17 +47,30 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: yarn
-          cache-dependency-path: ui/yarn.lock
-      - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn playwright install --with-deps chromium
-      - run: yarn test:publication:browser
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # package.json sets the Playwright version. An update changes the cache key,
+      # so this file never needs a version of its own.
+      - id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell
+      # Skips the download when cached. Leaves out --with-deps: the runner already
+      # has Chromium's libraries, and the extra fonts can take minutes to download.
+      - run: pnpm playwright install --only-shell chromium
+      - run: pnpm test:publication:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: zenodo-publication-browser
           path: ui/test-results/publication-browser
-          retention-days: 1
+          retention-days: 14

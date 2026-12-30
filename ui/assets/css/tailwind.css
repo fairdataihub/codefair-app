@@ -812,3 +812,23 @@ body {
   opacity: 0;
   transform: scale(0.97);
 }
+
+/* Markdown editor preview. The extra .md-editor outranks the editor's own CSS. */
+.md-editor .md-editor-preview {
+  /* The editor splits words at line ends */
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* Tailwind puts every image on its own line, which stacks README badges */
+.md-editor .md-editor-preview img {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Scroll long code lines. Wrapping puts the line numbers out of step. */
+.md-editor .md-editor-preview .md-editor-code pre code,
+.md-editor .md-editor-preview .md-editor-code pre .md-editor-code-block {
+  white-space: pre;
+  overflow-wrap: normal;
+}

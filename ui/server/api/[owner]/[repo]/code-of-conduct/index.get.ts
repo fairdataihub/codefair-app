@@ -47,6 +47,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     codeContent: code?.code_content || "",
+    codePath: code?.contains_code ? code.code_path : "",
     codeTitle: code?.code_template_type || "",
   };
 });

@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # One grouped pull request to staging each week for the UI packages. Major
+  # versions are left out because they need to be planned and tested on their own.
+  - package-ecosystem: npm
+    directory: /ui
+    target-branch: staging
+    schedule:
+      interval: weekly
+    groups:
+      weekly-updates:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    # Match the five-day wait in pnpm-workspace.yaml, or the install is refused
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "build: :arrow_up:"

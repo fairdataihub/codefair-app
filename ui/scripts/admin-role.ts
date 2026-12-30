@@ -7,17 +7,17 @@
  * The user must have signed in to Codefair at least once on that environment.
  *
  * Usage (from ui/):
- *   DATABASE_URL=... yarn admin:role --list
- *   DATABASE_URL=... yarn admin:role --grant <github-username>
- *   DATABASE_URL=... yarn admin:role --revoke <github-username>
+ *   DATABASE_URL=... pnpm admin:role --list
+ *   DATABASE_URL=... pnpm admin:role --grant <github-username>
+ *   DATABASE_URL=... pnpm admin:role --revoke <github-username>
  */
 /* eslint-disable no-console -- This maintenance script reports its progress to the operator. */
 import { Prisma, PrismaClient } from "@prisma/client";
 
 const USAGE =
-  "Usage: yarn admin:role --list\n" +
-  "       yarn admin:role --grant <github-username>\n" +
-  "       yarn admin:role --revoke <github-username>";
+  "Usage: pnpm admin:role --list\n" +
+  "       pnpm admin:role --grant <github-username>\n" +
+  "       pnpm admin:role --revoke <github-username>";
 
 /**
  * @param url - A postgres connection string.
